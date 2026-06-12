@@ -1,0 +1,10 @@
+{
+  "name": "EcoTrack",
+  "short_name": "EcoTrack",
+  "description": "Smart carbon footprint awareness platform with calculator, goals, insights, and progress tracking.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#06140f",
+  "theme_color": "#1bbf73",
+  "icons": []
+}

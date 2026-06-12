@@ -1,0 +1,81 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id               String            @id @default(cuid())
+  name             String
+  email            String            @unique
+  footprintRecords FootprintRecord[]
+  goals            EcoGoal[]
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  @@map("users")
+}
+
+model FootprintRecord {
+  id                  String    @id @default(cuid())
+  userId              String
+  transportationMode  String
+  weeklyTravelKm      Float
+  electricityKwh      Float
+  renewablePercent    Float
+  dietType            String
+  mealsOutPerWeek     Float
+  shoppingFrequency   String
+  wasteBagsPerWeek    Float
+  recyclingHabit      String
+  shortFlightsPerYear Float
+  longFlightsPerYear  Float
+  monthlyKg           Float
+  yearlyKg            Float
+  breakdown           Json
+  majorSource         String
+  user                User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  insights            Insight[]
+  createdAt           DateTime  @default(now())
+
+  @@index([userId, createdAt])
+  @@index([majorSource])
+  @@map("footprint_records")
+}
+
+model Insight {
+  id                String          @id @default(cuid())
+  footprintRecordId String
+  category          String
+  title             String
+  action            String
+  rationale         String
+  impactKgMonthly   Float
+  footprintRecord   FootprintRecord @relation(fields: [footprintRecordId], references: [id], onDelete: Cascade)
+  createdAt         DateTime        @default(now())
+
+  @@index([category])
+  @@map("insights")
+}
+
+model EcoGoal {
+  id             String    @id
+  userId         String
+  title          String
+  category       String
+  cadence        String
+  target         String
+  points         Int
+  badge          String
+  carbonSavingKg Float
+  completedAt    DateTime?
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([userId, completedAt])
+  @@map("eco_goals")
+}
