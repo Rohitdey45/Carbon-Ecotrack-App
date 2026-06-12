@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Award,
   BadgeCheck,
@@ -130,28 +130,40 @@ export function EcoTrackWorkspace() {
   const [savedAt, setSavedAt] = useState<string | null>(null);
 
   useEffect(() => {
-    const stored = readStoredState();
+    let isCancelled = false;
 
-    if (stored?.form) {
-      const parsedForm = carbonInputSchema.safeParse(stored.form);
-      if (parsedForm.success) {
-        setForm(parsedForm.data);
+    queueMicrotask(() => {
+      if (isCancelled) {
+        return;
       }
-    }
 
-    if (stored?.profile) {
-      setProfile({
-        email: stored.profile.email.slice(0, 120),
-        name: stored.profile.name.slice(0, 80),
-      });
-    }
+      const stored = readStoredState();
 
-    if (stored?.completedGoals) {
-      const validGoalIds = new Set(ecoGoals.map((goal) => goal.id));
-      setCompletedGoals(stored.completedGoals.filter((goalId) => validGoalIds.has(goalId)));
-    }
+      if (stored?.form) {
+        const parsedForm = carbonInputSchema.safeParse(stored.form);
+        if (parsedForm.success) {
+          setForm(parsedForm.data);
+        }
+      }
 
-    setHasHydrated(true);
+      if (stored?.profile) {
+        setProfile({
+          email: stored.profile.email.slice(0, 120),
+          name: stored.profile.name.slice(0, 80),
+        });
+      }
+
+      if (stored?.completedGoals) {
+        const validGoalIds = new Set(ecoGoals.map((goal) => goal.id));
+        setCompletedGoals(stored.completedGoals.filter((goalId) => validGoalIds.has(goalId)));
+      }
+
+      setHasHydrated(true);
+    });
+
+    return () => {
+      isCancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -802,6 +814,7 @@ function NumberField({
         <span className="text-xs text-muted-foreground">{suffix}</span>
       </span>
       <input
+        aria-label={label}
         className="h-11 rounded-md border border-white/10 bg-white/[0.06] px-3 text-sm text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/30"
         inputMode="decimal"
         max={max}
