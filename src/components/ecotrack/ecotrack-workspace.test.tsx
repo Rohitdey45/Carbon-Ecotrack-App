@@ -2,8 +2,10 @@ import React from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { STORAGE_KEY } from "@/components/ecotrack/ecotrack-config";
 import { EcoTrackWorkspace } from "@/components/ecotrack/ecotrack-workspace";
 import { calculateFootprint, defaultCarbonInput } from "@/lib/ecotrack/carbon";
+import { formatKg } from "@/lib/ecotrack/format";
 
 describe("EcoTrackWorkspace", () => {
   beforeEach(() => {
@@ -39,6 +41,39 @@ describe("EcoTrackWorkspace", () => {
     expect(screen.getAllByText(formatKg(expectedFootprint.monthlyKg)).length).toBeGreaterThan(0);
   });
 
+  it("clamps unrealistic calculator values before recalculating", async () => {
+    await renderWorkspace();
+
+    const expectedFootprint = calculateFootprint({
+      ...defaultCarbonInput,
+      electricityKwh: 5000,
+    });
+
+    fireEvent.change(screen.getByLabelText("Electricity usage"), {
+      target: { value: "9000" },
+    });
+
+    expect(screen.getByLabelText("Electricity usage")).toHaveValue(5000);
+    expect(screen.getAllByText(formatKg(expectedFootprint.monthlyKg)).length).toBeGreaterThan(0);
+  });
+
+  it("ignores malformed browser storage during hydration", async () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        completedGoals: "public-transport-three",
+        profile: { email: 42, name: null },
+      }),
+    );
+
+    await renderWorkspace();
+
+    expect(screen.getByLabelText("Name")).toHaveValue("Eco learner");
+    expect(screen.getByLabelText("Electricity usage")).toHaveValue(
+      defaultCarbonInput.electricityKwh,
+    );
+  });
+
   it("toggles an eco challenge and exposes completion state", async () => {
     await renderWorkspace();
 
@@ -62,11 +97,4 @@ async function renderWorkspace() {
   await act(async () => {
     await Promise.resolve();
   });
-}
-
-function formatKg(value: number) {
-  return `${new Intl.NumberFormat("en", {
-    maximumFractionDigits: value >= 100 ? 0 : 1,
-    minimumFractionDigits: 0,
-  }).format(value)} kg CO2e`;
 }
