@@ -168,6 +168,16 @@ export const ecoGoals: EcoGoal[] = [
     badge: "Clean Miles",
     carbonSavingKg: 6,
   },
+  {
+    id: "plant-tree",
+    title: "Plant a tree or care for green space",
+    category: "waste",
+    cadence: "monthly",
+    target: "1 local green action",
+    points: 70,
+    badge: "Green Steward",
+    carbonSavingKg: 2,
+  },
 ];
 
 export function calculateFootprint(input: CarbonInput): FootprintResult {

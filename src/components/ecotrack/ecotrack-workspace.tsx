@@ -21,14 +21,20 @@ export function EcoTrackWorkspace() {
     form,
     goalSummary,
     insights,
+    lastSnapshotCount,
+    lastSnapshotId,
     profile,
     resetToStarterProfile,
     result,
     savedAt,
     saveSnapshot,
     setProfile,
+    signIn,
+    signOut,
+    syncStatus,
     toggleGoal,
     updateForm,
+    authSession,
   } = useEcoTrackState();
 
   return (
@@ -37,10 +43,16 @@ export function EcoTrackWorkspace() {
         <div className="mx-auto grid max-w-7xl gap-4 lg:grid-cols-[1.25fr_0.75fr]">
           <HeroPanel monthlyKg={result.monthlyKg} />
           <ProfilePanel
+            authSession={authSession}
+            lastSnapshotCount={lastSnapshotCount}
+            lastSnapshotId={lastSnapshotId}
             profile={profile}
             savedAt={savedAt}
             onProfileChange={setProfile}
             onSaveSnapshot={saveSnapshot}
+            onSignIn={signIn}
+            onSignOut={signOut}
+            syncStatus={syncStatus}
           />
         </div>
       </section>

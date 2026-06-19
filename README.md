@@ -10,8 +10,12 @@ EcoTrack is a smart carbon footprint awareness platform that helps users measure
 - Eco goals and challenges with points, badges, projected savings, and completion tracking.
 - Progress visualization from last month to current footprint and goal-adjusted projection.
 - Awareness content for climate facts, renewable energy, recycling, and sustainable habits.
-- Local profile and browser-private persistence for calculator progress.
+- Browser-local email or Google-style demo login with private persistence for profile, calculator
+  progress, and completed goals.
 - Backend API route at `POST /api/footprint` with schema validation and safe error handling.
+- Backend progress snapshot routes at `POST /api/snapshots` and `GET /api/snapshots?email=...`
+  that validate profile/session/goal/calculator data and retain recent server-side progress
+  history for the running app.
 - Security headers including CSP, frame protection, content-type protection, permissions policy, and referrer policy.
 
 ## Tech Stack

@@ -1,6 +1,6 @@
 import React from "react";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { STORAGE_KEY } from "@/components/ecotrack/ecotrack-config";
 import { EcoTrackWorkspace } from "@/components/ecotrack/ecotrack-workspace";
@@ -10,6 +10,10 @@ import { formatKg } from "@/lib/ecotrack/format";
 describe("EcoTrackWorkspace", () => {
   beforeEach(() => {
     localStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it("renders the calculator with accessible lifestyle inputs", async () => {
@@ -61,6 +65,7 @@ describe("EcoTrackWorkspace", () => {
     localStorage.setItem(
       STORAGE_KEY,
       JSON.stringify({
+        authSession: { provider: "phone", signedInAt: 42 },
         completedGoals: "public-transport-three",
         profile: { email: 42, name: null },
       }),
@@ -72,6 +77,58 @@ describe("EcoTrackWorkspace", () => {
     expect(screen.getByLabelText("Electricity usage")).toHaveValue(
       defaultCarbonInput.electricityKwh,
     );
+    expect(screen.queryByText("Signed in")).not.toBeInTheDocument();
+  });
+
+  it("supports a browser-local email demo flow", async () => {
+    await renderWorkspace();
+
+    fireEvent.click(screen.getByRole("button", { name: "Email Demo" }));
+
+    expect(screen.getByText("Demo account active")).toBeInTheDocument();
+    expect(screen.getByText("Email demo")).toBeInTheDocument();
+  });
+
+  it("prevents demo sign-in until profile contact details are valid", async () => {
+    await renderWorkspace();
+
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "not-an-email" },
+    });
+
+    expect(screen.getByRole("button", { name: "Email Demo" })).toBeDisabled();
+    expect(screen.getByLabelText("Email")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText("Enter a valid email address for snapshot history.")).toBeInTheDocument();
+  });
+
+  it("syncs a signed-in progress snapshot through the backend API", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      json: async () => ({
+        snapshot: {
+          savedAt: "2026-06-19T06:30:00.000Z",
+          snapshotId: "snapshot-12345678",
+        },
+        totalSnapshots: 1,
+      }),
+      ok: true,
+    } as Response);
+
+    await renderWorkspace();
+
+    fireEvent.click(screen.getByRole("button", { name: "Email Demo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save Progress" }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/snapshots",
+        expect.objectContaining({
+          method: "POST",
+        }),
+      );
+    });
+    expect(await screen.findByText(/Synced/)).toBeInTheDocument();
+    expect(screen.getByText(/Snapshot snapshot/)).toBeInTheDocument();
+    expect(screen.getByText(/1 saved snapshot in history/)).toBeInTheDocument();
   });
 
   it("toggles an eco challenge and exposes completion state", async () => {

@@ -10,14 +10,26 @@ import {
 
 import type { CarbonInput, EmissionCategory } from "@/lib/ecotrack/carbon";
 
+export type AuthProvider = "email" | "google";
+
+export type AuthSession = {
+  provider: AuthProvider;
+  signedInAt: string;
+};
+
+export type SnapshotSyncStatus = "idle" | "saving" | "synced" | "local-only" | "error";
+
 export type Profile = {
   email: string;
   name: string;
 };
 
 export type StoredEcoTrackState = {
+  authSession?: AuthSession | null;
   completedGoals?: string[];
   form?: CarbonInput;
+  lastSnapshotCount?: number;
+  lastSnapshotId?: string | null;
   profile?: Profile;
 };
 
@@ -95,5 +107,15 @@ export const awarenessItems = [
     label: "Recycling",
     title: "Reuse comes before disposal.",
     text: "Reusable bags, refillable bottles, repair, donation, and sorted recycling reduce waste and the emissions tied to new products.",
+  },
+  {
+    label: "Lifestyle habit",
+    title: "A weekly goal turns awareness into action.",
+    text: "Choosing one realistic habit at a time makes sustainable living easier to repeat, measure, and improve.",
+  },
+  {
+    label: "Reduction tip",
+    title: "Local choices often cut hidden emissions.",
+    text: "Buying nearby food, sharing rides, and repairing useful items can lower transport, packaging, and shopping impact.",
   },
 ] as const;

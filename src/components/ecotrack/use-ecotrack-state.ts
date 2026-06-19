@@ -4,10 +4,13 @@ import { useEffect, useMemo, useState } from "react";
 import { z } from "zod";
 
 import {
+  type AuthProvider,
+  type AuthSession,
   defaultProfile,
   STORAGE_KEY,
   type CarbonInputUpdater,
   type Profile,
+  type SnapshotSyncStatus,
   type StoredEcoTrackState,
 } from "@/components/ecotrack/ecotrack-config";
 import {
@@ -22,8 +25,17 @@ import {
 
 const storedStateSchema = z
   .object({
+    authSession: z
+      .object({
+        provider: z.enum(["email", "google"]),
+        signedInAt: z.string().max(80),
+      })
+      .nullable()
+      .optional(),
     completedGoals: z.array(z.string()).optional(),
     form: z.unknown().optional(),
+    lastSnapshotCount: z.number().int().min(0).max(12).optional(),
+    lastSnapshotId: z.string().max(80).nullable().optional(),
     profile: z
       .object({
         email: z.string(),
@@ -36,9 +48,13 @@ const storedStateSchema = z
 export function useEcoTrackState() {
   const [form, setForm] = useState<CarbonInput>(defaultCarbonInput);
   const [profile, setProfile] = useState<Profile>(defaultProfile);
+  const [authSession, setAuthSession] = useState<AuthSession | null>(null);
   const [completedGoals, setCompletedGoals] = useState<string[]>([]);
   const [hasHydrated, setHasHydrated] = useState(false);
+  const [lastSnapshotCount, setLastSnapshotCount] = useState(0);
+  const [lastSnapshotId, setLastSnapshotId] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
+  const [syncStatus, setSyncStatus] = useState<SnapshotSyncStatus>("idle");
 
   useEffect(() => {
     let isCancelled = false;
@@ -59,8 +75,20 @@ export function useEcoTrackState() {
         setProfile(validStoredState.profile);
       }
 
+      if (validStoredState.authSession !== undefined) {
+        setAuthSession(validStoredState.authSession);
+      }
+
       if (validStoredState.completedGoals) {
         setCompletedGoals(validStoredState.completedGoals);
+      }
+
+      if (validStoredState.lastSnapshotId !== undefined) {
+        setLastSnapshotId(validStoredState.lastSnapshotId);
+      }
+
+      if (validStoredState.lastSnapshotCount !== undefined) {
+        setLastSnapshotCount(validStoredState.lastSnapshotCount);
       }
 
       setHasHydrated(true);
@@ -79,12 +107,15 @@ export function useEcoTrackState() {
     localStorage.setItem(
       STORAGE_KEY,
       JSON.stringify({
+        authSession,
         completedGoals,
         form,
+        lastSnapshotCount,
+        lastSnapshotId,
         profile,
       } satisfies StoredEcoTrackState),
     );
-  }, [completedGoals, form, hasHydrated, profile]);
+  }, [authSession, completedGoals, form, hasHydrated, lastSnapshotCount, lastSnapshotId, profile]);
 
   const result = useMemo(() => calculateFootprint(form), [form]);
   const insights = useMemo(() => generateInsights(form, result), [form, result]);
@@ -103,32 +134,97 @@ export function useEcoTrackState() {
     );
   };
 
-  const saveSnapshot = () => {
-    setSavedAt(
-      new Intl.DateTimeFormat("en", {
-        dateStyle: "medium",
-        timeStyle: "short",
-      }).format(new Date()),
-    );
+  const saveSnapshot = async () => {
+    if (!authSession) {
+      setSyncStatus("local-only");
+      setSavedAt(formatSavedAt(new Date()));
+      return;
+    }
+
+    setSyncStatus("saving");
+
+    try {
+      const response = await fetch("/api/snapshots", {
+        body: JSON.stringify({
+          authSession,
+          completedGoals,
+          form,
+          profile,
+        }),
+        headers: {
+          "content-type": "application/json",
+        },
+        method: "POST",
+      });
+
+      if (!response.ok) {
+        throw new Error("Snapshot request failed.");
+      }
+
+      const body = (await response.json()) as {
+        snapshot?: {
+          savedAt?: string;
+          snapshotId?: string;
+        };
+        totalSnapshots?: number;
+      };
+      const savedAtDate = body.snapshot?.savedAt ? new Date(body.snapshot.savedAt) : new Date();
+
+      setLastSnapshotId(body.snapshot?.snapshotId ?? null);
+      setLastSnapshotCount(body.totalSnapshots ?? 1);
+      setSavedAt(formatSavedAt(savedAtDate));
+      setSyncStatus("synced");
+    } catch {
+      setLastSnapshotCount(0);
+      setLastSnapshotId(null);
+      setSavedAt(formatSavedAt(new Date()));
+      setSyncStatus("error");
+    }
+  };
+
+  const signIn = (provider: AuthProvider) => {
+    setAuthSession({
+      provider,
+      signedInAt: new Date().toISOString(),
+    });
+    setSavedAt(formatSavedAt(new Date()));
+    setSyncStatus("local-only");
+  };
+
+  const signOut = () => {
+    setAuthSession(null);
+    setLastSnapshotCount(0);
+    setLastSnapshotId(null);
+    setSavedAt(null);
+    setSyncStatus("idle");
   };
 
   const resetToStarterProfile = () => {
     setForm(defaultCarbonInput);
     setCompletedGoals([]);
+    setLastSnapshotCount(0);
+    setLastSnapshotId(null);
     setSavedAt(null);
+    setSyncStatus("idle");
   };
 
   return {
+    authSession,
     completedGoals,
     form,
     goalSummary,
     insights,
+    lastSnapshotCount,
+    lastSnapshotId,
     profile,
     resetToStarterProfile,
     result,
     savedAt,
     saveSnapshot,
     setProfile,
+    signIn,
+    signOut,
+    syncStatus,
     toggleGoal,
     updateForm,
   };
@@ -146,6 +242,10 @@ function normalizeStoredState(stored: unknown): StoredEcoTrackState {
 
   const safeState = parsedState.data;
   const normalized: StoredEcoTrackState = {};
+
+  if (safeState.authSession !== undefined) {
+    normalized.authSession = safeState.authSession;
+  }
 
   if (safeState.form) {
     const parsedForm = carbonInputSchema.safeParse(safeState.form);
@@ -168,6 +268,14 @@ function normalizeStoredState(stored: unknown): StoredEcoTrackState {
     );
   }
 
+  if (safeState.lastSnapshotId !== undefined) {
+    normalized.lastSnapshotId = safeState.lastSnapshotId;
+  }
+
+  if (safeState.lastSnapshotCount !== undefined) {
+    normalized.lastSnapshotCount = safeState.lastSnapshotCount;
+  }
+
   return normalized;
 }
 
@@ -179,4 +287,11 @@ function readStoredState(): unknown {
     localStorage.removeItem(STORAGE_KEY);
     return null;
   }
+}
+
+function formatSavedAt(date: Date) {
+  return new Intl.DateTimeFormat("en", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(date);
 }
